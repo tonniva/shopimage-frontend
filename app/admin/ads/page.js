@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import Link from 'next/link';
+import propertySnapAPI from '@/lib/property-snap-api';
 
 export default function AdminAdsPage() {
   const [ads, setAds] = useState([]);
@@ -105,13 +106,16 @@ export default function AdminAdsPage() {
   const fetchAds = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/ads');
-      if (response.ok) {
-        const data = await response.json();
-        setAds(data.ads || []);
-      }
+      const data = await propertySnapAPI.ads.list();
+      setAds(data.ads || []);
     } catch (error) {
       console.error('Error fetching ads:', error);
+      Swal.fire({
+        icon: 'error',
+        title: 'เกิดข้อผิดพลาด',
+        text: error.message || 'ไม่สามารถโหลดข้อมูลโฆษณาได้',
+        confirmButtonColor: '#EF4444'
+      });
     } finally {
       setLoading(false);
     }
@@ -184,38 +188,26 @@ export default function AdminAdsPage() {
 
     setUploading(true);
     try {
-      const url = modal.ad ? `/api/ads/${modal.ad.id}` : '/api/ads';
-      const method = modal.ad ? 'PUT' : 'POST';
-      
-      const response = await fetch(url, {
-        method,
-        body: formDataToSend
-      });
-
-      if (response.ok) {
-        Swal.fire({
-          icon: 'success',
-          title: 'สำเร็จ',
-          text: modal.ad ? 'แก้ไขโฆษณาเรียบร้อย' : 'สร้างโฆษณาใหม่เรียบร้อย',
-          confirmButtonColor: '#10B981'
-        });
-        handleCloseModal();
-        fetchAds();
+      if (modal.ad) {
+        await propertySnapAPI.ads.update(modal.ad.id, formDataToSend);
       } else {
-        const error = await response.json();
-        Swal.fire({
-          icon: 'error',
-          title: 'เกิดข้อผิดพลาด',
-          text: error.error || 'ไม่สามารถบันทึกได้',
-          confirmButtonColor: '#EF4444'
-        });
+        await propertySnapAPI.ads.create(formDataToSend);
       }
+
+      Swal.fire({
+        icon: 'success',
+        title: 'สำเร็จ',
+        text: modal.ad ? 'แก้ไขโฆษณาเรียบร้อย' : 'สร้างโฆษณาใหม่เรียบร้อย',
+        confirmButtonColor: '#10B981'
+      });
+      handleCloseModal();
+      fetchAds();
     } catch (error) {
       console.error('Error saving ad:', error);
       Swal.fire({
         icon: 'error',
         title: 'เกิดข้อผิดพลาด',
-        text: 'ไม่สามารถบันทึกได้',
+        text: error.message || 'ไม่สามารถบันทึกได้',
         confirmButtonColor: '#EF4444'
       });
     } finally {
@@ -227,36 +219,23 @@ export default function AdminAdsPage() {
     const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
     
     try {
-      const response = await fetch(`/api/ads/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus })
-      });
+      await propertySnapAPI.ads.update(id, { status: newStatus });
 
-      if (response.ok) {
-        Swal.fire({
-          icon: 'success',
-          title: 'สำเร็จ',
-          text: newStatus === 'active' ? 'เปิดใช้งานโฆษณาเรียบร้อย' : 'ปิดใช้งานโฆษณาเรียบร้อย',
-          confirmButtonColor: '#10B981',
-          timer: 1500,
-          showConfirmButton: false
-        });
-        fetchAds();
-      } else {
-        Swal.fire({
-          icon: 'error',
-          title: 'เกิดข้อผิดพลาด',
-          text: 'ไม่สามารถเปลี่ยนสถานะได้',
-          confirmButtonColor: '#EF4444'
-        });
-      }
+      Swal.fire({
+        icon: 'success',
+        title: 'สำเร็จ',
+        text: newStatus === 'active' ? 'เปิดใช้งานโฆษณาเรียบร้อย' : 'ปิดใช้งานโฆษณาเรียบร้อย',
+        confirmButtonColor: '#10B981',
+        timer: 1500,
+        showConfirmButton: false
+      });
+      fetchAds();
     } catch (error) {
       console.error('Error toggling status:', error);
       Swal.fire({
         icon: 'error',
         title: 'เกิดข้อผิดพลาด',
-        text: 'ไม่สามารถเปลี่ยนสถานะได้',
+        text: error.message || 'ไม่สามารถเปลี่ยนสถานะได้',
         confirmButtonColor: '#EF4444'
       });
     }
@@ -276,17 +255,21 @@ export default function AdminAdsPage() {
 
     if (result.isConfirmed) {
       try {
-        const response = await fetch(`/api/ads/${id}`, { method: 'DELETE' });
-        if (response.ok) {
-          Swal.fire({
-            icon: 'success',
-            title: 'ลบโฆษณาเรียบร้อย',
-            confirmButtonColor: '#10B981'
-          });
-          fetchAds();
-        }
+        await propertySnapAPI.ads.delete(id);
+        Swal.fire({
+          icon: 'success',
+          title: 'ลบโฆษณาเรียบร้อย',
+          confirmButtonColor: '#10B981'
+        });
+        fetchAds();
       } catch (error) {
         console.error('Error deleting ad:', error);
+        Swal.fire({
+          icon: 'error',
+          title: 'เกิดข้อผิดพลาด',
+          text: error.message || 'ไม่สามารถลบโฆษณาได้',
+          confirmButtonColor: '#EF4444'
+        });
       }
     }
   };

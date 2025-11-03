@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import Link from 'next/link';
+import propertySnapAPI from '@/lib/property-snap-api';
 
 export default function AdminPropertySnapPage() {
   const [reports, setReports] = useState([]);
@@ -113,23 +114,24 @@ export default function AdminPropertySnapPage() {
   const fetchReports = async () => {
     try {
       setLoading(true);
-      const params = new URLSearchParams({
+      const data = await propertySnapAPI.admin.list({
         status: selectedStatus,
         page: currentPage.toString(),
         limit: '20'
       });
-
-      const response = await fetch(`/api/property-snap/admin?${params}`);
-      if (response.ok) {
-        const data = await response.json();
-        setReports(data.reports || []);
-        setStats(data.stats || stats);
-        setTotalPages(data.pagination?.totalPages || 1);
-      } else {
-        console.error('Failed to fetch reports:', response.status);
-      }
+      
+      setReports(data.reports || []);
+      setStats(data.stats || stats);
+      setTotalPages(data.pagination?.totalPages || 1);
     } catch (error) {
       console.error('Error fetching reports:', error);
+      Swal.fire({
+        icon: 'error',
+        title: 'เกิดข้อผิดพลาด',
+        text: error.message || 'ไม่สามารถโหลดข้อมูลได้',
+        confirmButtonColor: '#EF4444',
+        confirmButtonText: 'ตกลง'
+      });
     } finally {
       setLoading(false);
     }
@@ -189,16 +191,16 @@ export default function AdminPropertySnapPage() {
     }
 
     try {
-      const promises = selectedReports.map(reportId => 
-        fetch(`/api/property-snap/admin/${reportId}`, {
-          method: action === 'delete' ? 'DELETE' : 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action })
-        })
-      );
+      const promises = selectedReports.map(reportId => {
+        if (action === 'delete') {
+          return propertySnapAPI.admin.delete(reportId);
+        } else {
+          return propertySnapAPI.admin.update(reportId, action);
+        }
+      });
 
-      const results = await Promise.all(promises);
-      const successful = results.filter(r => r.ok).length;
+      const results = await Promise.allSettled(promises);
+      const successful = results.filter(r => r.status === 'fulfilled').length;
 
       if (successful > 0) {
         Swal.fire({
@@ -211,13 +213,15 @@ export default function AdminPropertySnapPage() {
         setSelectedReports([]);
         setSelectAll(false);
         await fetchReports();
+      } else {
+        throw new Error('ไม่สามารถดำเนินการได้');
       }
     } catch (error) {
       console.error('Error performing bulk action:', error);
       Swal.fire({
         icon: 'error',
         title: 'เกิดข้อผิดพลาด',
-        text: 'เกิดข้อผิดพลาดในการดำเนินการ',
+        text: error.message || 'เกิดข้อผิดพลาดในการดำเนินการ',
         confirmButtonColor: '#EF4444',
         confirmButtonText: 'ตกลง'
       });
@@ -227,59 +231,36 @@ export default function AdminPropertySnapPage() {
   // Handle actions
   const handleAction = async (action, reportId, reason = '') => {
     try {
-      let response;
-      let body = { action };
-
-      if (action === 'reject') {
-        body.reason = reason;
-        response = await fetch(`/api/property-snap/admin/${reportId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
+      if (action === 'delete') {
+        await propertySnapAPI.admin.delete(reportId);
       } else {
-        response = await fetch(`/api/property-snap/admin/${reportId}`, {
-          method: action === 'delete' ? 'DELETE' : 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
+        await propertySnapAPI.admin.update(reportId, action, reason);
       }
 
-      if (response.ok) {
-        await fetchReports(); // Refresh list
-        if (action === 'delete') {
-          Swal.fire({
-            icon: 'success',
-            title: 'ลบโพสต์สำเร็จ',
-            confirmButtonColor: '#10B981',
-            confirmButtonText: 'ตกลง'
-          });
-        } else {
-          Swal.fire({
-            icon: 'success',
-            title: 'ดำเนินการสำเร็จ',
-            text: `การดำเนินการสำเร็จ: ${action}`,
-            confirmButtonColor: '#10B981',
-            confirmButtonText: 'ตกลง'
-          });
-        }
-        setRejectModal({ open: false, reportId: null, reason: '' });
-      } else {
-        const error = await response.json();
+      await fetchReports(); // Refresh list
+      if (action === 'delete') {
         Swal.fire({
-          icon: 'error',
-          title: 'เกิดข้อผิดพลาด',
-          text: error.error || 'Unknown error',
-          confirmButtonColor: '#EF4444',
+          icon: 'success',
+          title: 'ลบโพสต์สำเร็จ',
+          confirmButtonColor: '#10B981',
+          confirmButtonText: 'ตกลง'
+        });
+      } else {
+        Swal.fire({
+          icon: 'success',
+          title: 'ดำเนินการสำเร็จ',
+          text: `การดำเนินการสำเร็จ: ${action}`,
+          confirmButtonColor: '#10B981',
           confirmButtonText: 'ตกลง'
         });
       }
+      setRejectModal({ open: false, reportId: null, reason: '' });
     } catch (error) {
       console.error('Error performing action:', error);
       Swal.fire({
         icon: 'error',
         title: 'เกิดข้อผิดพลาด',
-        text: 'เกิดข้อผิดพลาดในการดำเนินการ',
+        text: error.message || 'เกิดข้อผิดพลาดในการดำเนินการ',
         confirmButtonColor: '#EF4444',
         confirmButtonText: 'ตกลง'
       });

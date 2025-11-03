@@ -112,11 +112,8 @@ export default function SharedPropertyReportPage() {
 
   const fetchAds = async () => {
     try {
-      const response = await fetch('/api/ads/fetch?position=sidebar');
-      if (response.ok) {
-        const data = await response.json();
-        setAds(data.ads || []);
-      }
+      const data = await propertySnapAPI.ads.fetch({ position: 'sidebar' });
+      setAds(data.ads || []);
     } catch (error) {
       console.error('Error fetching ads:', error);
     }
@@ -794,8 +791,12 @@ export default function SharedPropertyReportPage() {
                 ads.map((ad) => (
                   <div key={ad.id} className="bg-white rounded-lg shadow-md overflow-hidden border border-gray-200 hover:shadow-lg transition-shadow">
                     {ad.link ? (
-                      <a href={ad.link} target="_blank" rel="noopener noreferrer" onClick={() => {
-                        fetch(`/api/ads/${ad.id}/click`, { method: 'POST' });
+                      <a href={ad.link} target="_blank" rel="noopener noreferrer" onClick={async () => {
+                        try {
+                          await propertySnapAPI.ads.trackClick(ad.id);
+                        } catch (error) {
+                          console.error('Error tracking ad click:', error);
+                        }
                       }}>
                         <div className="relative">
                           <img 
